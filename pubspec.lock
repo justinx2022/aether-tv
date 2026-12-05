@@ -254,13 +254,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.5.0"
-  flutter_js_ng:
-    dependency: "direct main"
-    description:
-      path: "../aether/packages/flutter_js_ng"
-      relative: true
-    source: path
-    version: "0.9.0"
   flutter_localizations:
     dependency: transitive
     description: flutter
@@ -857,14 +850,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
-  sync_http:
-    dependency: transitive
-    description:
-      name: sync_http
-      sha256: c98e5af8b82c620279a77463f3559eddd61017cc1c6502b57b62a07fff84b221
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.3.2"
   synchronized:
     dependency: transitive
     description:

@@ -2,7 +2,7 @@ name: aether_tv
 description: "Aether TV - TV-first universal media experience. Lean, fast, D-pad native."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ^3.13.0
@@ -24,9 +24,6 @@ dependencies:
   html_unescape: ^2.0.0
   crypto: ^3.0.7
   pointycastle: ^4.0.0
-  # JS-driven source resolution, shared with Aether phone app.
-  flutter_js_ng:
-    path: ../aether/packages/flutter_js_ng
 
   # Player: one engine (libmpv) that does everything media_kit and VLC did.
   media_kit: ^1.1.11
