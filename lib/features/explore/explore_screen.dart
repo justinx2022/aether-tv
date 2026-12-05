@@ -208,6 +208,7 @@ class _TypeToggle extends StatelessWidget {
             padding: const EdgeInsets.only(left: 10),
             child: TvFocusable(
               onSelect: () => onChanged(t),
+              autofocus: t == 'movie',
               borderRadius: 10,
               child: Container(
                 padding:
