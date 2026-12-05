@@ -16,11 +16,15 @@ class PlayerArgs {
   final EpisodeInfo? episode;
   final List<StreamLink> streams;
   final int startIndex;
+  /// Links that resolve after playback starts (progressive loading);
+  /// the player appends them so Switch source gains more options.
+  final Stream<List<StreamLink>>? lateLinks;
   const PlayerArgs({
     required this.item,
     this.episode,
     required this.streams,
     this.startIndex = 0,
+    this.lateLinks,
   });
 }
 
@@ -40,6 +44,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   int _failovers = 0;
   bool _ready = false;
   bool _deadEnd = false;
+  String _deadEndMsg = 'All sources exhausted';
+  bool _opened = false;
   bool _showControls = true;
   bool _buffering = true;
   Timer? _hideTimer;
@@ -79,7 +85,33 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
     _controller = VideoController(_player);
     _streams = List.of(widget.args.streams);
-    _index = widget.args.startIndex.clamp(0, _streams.length - 1);
+    _opened = _streams.isNotEmpty;
+    _index = _streams.isEmpty
+        ? 0
+        : widget.args.startIndex.clamp(0, _streams.length - 1);
+
+    // Progressive loading: the player may open with zero links and receive
+    // them as each source resolves. First batch starts playback instantly;
+    // later batches extend the Switch-source list.
+    widget.args.lateLinks?.listen((batch) {
+      if (_disposed || batch.isEmpty) return;
+      final fresh = batch
+          .where((l) => _streams.every((s) => s.url != l.url))
+          .toList();
+      if (fresh.isEmpty || !mounted) return;
+      setState(() => _streams.addAll(fresh));
+      if (!_opened) {
+        _opened = true;
+        _open(0, resume: true);
+      }
+    }, onDone: () {
+      if (!_disposed && !_opened && mounted) {
+        setState(() {
+          _deadEnd = true;
+          _deadEndMsg = 'No streams found for this title';
+        });
+      }
+    });
 
     _player.stream.playing.listen((p) {
       if (p && mounted) setState(() => _ready = true);
@@ -110,7 +142,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
 
     _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) => _saveProgress());
-    _open(_index, resume: true);
+    if (_opened) _open(_index, resume: true);
     _armHide();
   }
 
@@ -136,22 +168,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (resume) {
         resumeMs = Store.resumePositionMs(widget.args.item.id, widget.args.episode);
       }
-      // media_kit http headers via :http-header-fields property.
-      final headers = link.headers.isNotEmpty
-          ? link.headers.entries
-              .map((e) => '${e.key}: ${e.value}')
-              .toList()
-          : null;
+      // media_kit applies http headers via Media(httpHeaders:) at open time.
       await _player.open(
         Media(
           link.url,
           httpHeaders: link.headers,
         ),
       );
-      if (headers != null) {
-        await (_player.platform as dynamic)
-            ?.setProperty('http-header-fields', headers);
-      }
       if (resumeMs > 3000) {
         await _player.seek(Duration(milliseconds: resumeMs));
       }
@@ -186,7 +209,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _failover(String reason) {
-    if (_disposed) return;
+    if (_disposed || _streams.isEmpty) return;
     _failovers++;
     if (_index < _streams.length - 1) {
       _open(_index + 1);
@@ -267,9 +290,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
         body: _DeadEnd(
           title: widget.args.item.title,
           subtitle: widget.args.episode?.code,
+          message: _deadEndMsg,
           onRetry: () {
             setState(() { _deadEnd = false; _failovers = 0; });
-            _open(0, resume: true);
+            if (_streams.isEmpty) {
+              context.pop();
+            } else {
+              _open(0, resume: true);
+            }
           },
           onExit: _exit,
         ),
@@ -282,20 +310,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Video(controller: _controller),
-            if (!_ready || _buffering)
+            // Waiting for the first link to resolve (progressive open).
+            if (_streams.isEmpty) ...[
+              Container(color: Colors.black),
               const Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     CircularProgressIndicator(color: TvTheme.accent),
                     SizedBox(height: 12),
-                    Text('Buffering…',
+                    Text('Finding streams…',
                         style: TextStyle(color: Colors.white70, fontSize: 16)),
                   ],
                 ),
               ),
-            if (_showControls)
+            ] else ...[
+              Video(controller: _controller),
+              if (!_ready || _buffering)
+                const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(color: TvTheme.accent),
+                      SizedBox(height: 12),
+                      Text('Buffering…',
+                          style: TextStyle(color: Colors.white70, fontSize: 16)),
+                    ],
+                  ),
+                ),
+            ],
+            if (_showControls && _streams.isNotEmpty)
               _ControlsOverlay(
                 title: widget.args.item.title,
                 subtitle: widget.args.episode == null
@@ -327,11 +371,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
 class _DeadEnd extends StatelessWidget {
   final String title;
   final String? subtitle;
+  final String message;
   final VoidCallback onRetry;
   final VoidCallback onExit;
   const _DeadEnd({
     required this.title,
     this.subtitle,
+    this.message = 'All sources exhausted',
     required this.onRetry,
     required this.onExit,
   });
@@ -344,7 +390,7 @@ class _DeadEnd extends StatelessWidget {
         children: [
           const Icon(Icons.cloud_off, color: TvTheme.textDim, size: 56),
           const SizedBox(height: 18),
-          Text('All sources exhausted',
+          Text(message,
               style: const TextStyle(
                   color: Colors.white,
                   fontSize: 24,

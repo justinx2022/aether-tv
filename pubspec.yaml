@@ -2,7 +2,7 @@ name: aether_tv
 description: "Aether TV - TV-first universal media experience. Lean, fast, D-pad native."
 publish_to: 'none'
 
-version: 2.0.1+3
+version: 2.0.2+4
 
 environment:
   sdk: ^3.13.0

@@ -21,6 +21,7 @@ class StreamExtractors {
     String? imdbId,
     int season = 0,
     int episode = 0,
+    void Function(List<StreamLink> batch)? onBatch,
   }) async {
     final futures = <Future<List<StreamLink>?>>[
       withTimeout(_vidzee(type, tmdbId, season, episode), const Duration(seconds: 7)),
@@ -32,9 +33,15 @@ class StreamExtractors {
     ];
     final out = <StreamLink>[];
     for (final f in futures) {
+      List<StreamLink>? batch;
       try {
-        out.addAll(await f ?? const []);
+        batch = await f;
       } catch (_) {}
+      if (batch == null || batch.isEmpty) continue;
+      out.addAll(batch);
+      // Progressive: hand each source's links to the caller the moment that
+      // source finishes, so playback can start before the slower ones land.
+      onBatch?.call(batch);
     }
     out.sort((a, b) {
       final r = _rank(a).compareTo(_rank(b));

@@ -119,6 +119,48 @@ class AetherRepository {
     return _probeAndOrder(links);
   }
 
+  /// Progressive variant of [resolveStreams]: fires [onFirst] with the first
+  /// probed batch of links as soon as any extractor yields results, so the
+  /// player can open immediately. The full ranked set is still returned by
+  /// the Future (late arrivals are appended by the player via a stream).
+  Future<List<StreamLink>> resolveStreamsLive(MediaItem item,
+      {EpisodeInfo? episode, void Function(List<StreamLink>)? onFirst}) async {
+    List<StreamLink> links;
+    if (item.source == 'yoturkish') {
+      links = await yoturkish.resolveEpisode(episode?.released ?? item.id);
+      final enabled =
+          links.where((l) => _sourceEnabledFor(l.sourceName)).toList();
+      final ordered =
+          enabled.isEmpty ? const <StreamLink>[] : await _probeAndOrder(enabled);
+      if (ordered.isNotEmpty) onFirst?.call(ordered);
+      links = ordered;
+      return links;
+    }
+    var fired = false;
+    links = await StreamExtractors.resolve(
+      type: item.type,
+      title: item.title,
+      tmdbId: item.tmdbId,
+      imdbId: item.id.startsWith('tt') ? item.id : null,
+      season: episode?.season ?? 0,
+      episode: episode?.episode ?? 0,
+      onBatch: (batch) {
+        if (fired) return;
+        final enabled =
+            batch.where((l) => _sourceEnabledFor(l.sourceName)).toList();
+        if (enabled.isEmpty) return;
+        fired = true;
+        // No probing here — speed beats certainty for the first link. The
+        // player's own failover chain covers any dead link instantly.
+        onFirst?.call(enabled);
+      },
+    );
+    if (links.isEmpty) return const [];
+    links = links.where((l) => _sourceEnabledFor(l.sourceName)).toList();
+    if (links.isEmpty) return const [];
+    return _probeAndOrder(links);
+  }
+
   /// Maps a stream's source name to its Settings toggle key.
   bool _sourceEnabledFor(String sourceName) {
     if (sourceName.startsWith('VidZee')) return Store.sourceEnabled('VidZee');

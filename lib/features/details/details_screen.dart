@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,31 +55,33 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
       _resolving = true;
       _error = null;
     });
+    final repo = ref.read(repoProvider);
+    final lateCtl = StreamController<List<StreamLink>>.broadcast();
+    final sentUrls = <String>{};
+    // Open the player IMMEDIATELY — streams stream into it as each source
+    // resolves, so playback starts the instant the first link is ready.
+    context.push(
+      Routes.player,
+      extra: PlayerArgs(
+          item: item,
+          streams: const [],
+          episode: episode,
+          lateLinks: lateCtl.stream),
+    );
     try {
-      final repo = ref.read(repoProvider);
-      final streams = await repo.resolveStreams(item, episode: episode);
-      if (!mounted) return;
-      if (streams.isEmpty) {
-        setState(() {
-          _resolving = false;
-          _error = 'No streams found for this title. Try another source in Settings.';
-        });
-        return;
+      final streams = await repo.resolveStreamsLive(item, episode: episode,
+          onFirst: (first) {
+        sentUrls.addAll(first.map((l) => l.url));
+        if (!lateCtl.isClosed) lateCtl.add(first);
+      });
+      final rest = streams.where((l) => !sentUrls.contains(l.url)).toList();
+      if (!lateCtl.isClosed) {
+        if (rest.isNotEmpty) lateCtl.add(rest);
+        lateCtl.close();
       }
-      // Resume: pick up where the user left off.
-      final resumeMs = Store.resumePositionMs(item.id, episode);
-      final startIndex = resumeMs > 0 ? 0 : 0;
-      context.push(
-        Routes.player,
-        extra: PlayerArgs(item: item, streams: streams, episode: episode, startIndex: startIndex),
-      );
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _resolving = false;
-          _error = 'Stream resolution failed: $e';
-        });
-      }
+      // Player shows its no-streams dead end when the channel closes empty.
+      if (!lateCtl.isClosed) lateCtl.close();
     } finally {
       if (mounted && _resolving) setState(() => _resolving = false);
     }
