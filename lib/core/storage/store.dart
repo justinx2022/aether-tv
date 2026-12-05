@@ -143,4 +143,10 @@ class Store {
       _prefs.getBool('aether.src.$name') ?? true;
   static Future<void> setSourceEnabled(String name, bool v) =>
       _prefs.setBool('aether.src.$name', v);
+
+  /// Hardware decoding via MediaCodec. OFF by default: on many Android TV
+  /// boxes the MediaCodec path hard-crashes libmpv and can restart the whole
+  /// TV. Software decode is slower on paper but far more stable.
+  static bool get hwDecode => _prefs.getBool('aether.hwDecode') ?? false;
+  static Future<void> setHwDecode(bool v) => _prefs.setBool('aether.hwDecode', v);
 }

@@ -157,6 +157,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  /// Apply decoder settings before opening a stream. Software decode
+  /// (hwdec=no) by default — the MediaCodec path hard-crashes libmpv on
+  /// some Android TV boxes and can restart the whole TV.
+  Future<void> _applyDecoder() async {
+    try {
+      final p = _player.platform;
+      if (p is NativePlayer) {
+        await p.setProperty('hwdec', Store.hwDecode ? 'auto-safe' : 'no');
+      }
+    } catch (_) {}
+  }
+
   Future<void> _open(int index, {bool resume = false}) async {
     if (_disposed || _streams.isEmpty) return;
     _index = index.clamp(0, _streams.length - 1);
@@ -164,6 +176,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (mounted) setState(() { _ready = false; _buffering = true; });
     _startStallWatch();
     try {
+      await _applyDecoder();
       int resumeMs = 0;
       if (resume) {
         resumeMs = Store.resumePositionMs(widget.args.item.id, widget.args.episode);

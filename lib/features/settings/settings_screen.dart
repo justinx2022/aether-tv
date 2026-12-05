@@ -15,6 +15,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late bool _autoplay;
+  late bool _hwDecode;
   late int _bufferMode;
   final Map<String, bool> _sources = {
     'VidZee': true,
@@ -30,6 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _autoplay = Store.autoplayNext;
+    _hwDecode = Store.hwDecode;
     _bufferMode = Store.bufferMode;
     for (final name in _sources.keys.toList()) {
       _sources[name] = Store.sourceEnabled(name);
@@ -72,6 +74,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: (v) {
                 setState(() => _autoplay = v);
                 Store.setAutoplayNext(v);
+              },
+            ),
+            _SwitchTile(
+              label: 'Hardware decoding',
+              hint:
+                  'Uses the TV\u2019s MediaCodec decoder (faster, but crashes some TVs). '
+                  'Off = software decoding (safest). Restart the app after changing.',
+              value: _hwDecode,
+              onChanged: (v) {
+                setState(() => _hwDecode = v);
+                Store.setHwDecode(v);
               },
             ),
             _SectionTitle('Buffering'),
@@ -137,7 +150,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Aether TV v2.0.0',
+                  Text('Aether TV v2.0.3',
                       style: TextStyle(
                           color: Colors.white,
                           fontSize: 18,
